@@ -62,21 +62,30 @@ public class ReservationServiceImpl implements ReservationService {
     @Override
     @Transactional
     public void cancelReservation(Long reservationId) {
-        Reservation reservation = reservationRepository.findById(reservationId)
+        Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
                 .orElseThrow(() -> new IllegalArgumentException("예약을 찾을 수 없습니다."));
 
-        // 예약 취소 시 재고 수량 증가
-        Product product = reservation.getProduct();
-        product.setAvailableQuantity(product.getAvailableQuantity() + reservation.getQuantity());
-
-        // 재고 상태 업데이트
-        if (product.getAvailableQuantity() > 0) {
-            product.setReservationStatus(Product.ReservationStatus.AVAILABLE);
+        // 이미 취소된 요청은 성공으로 처리하되 재고를 다시 복원하지 않는다.
+        if (reservation.getStatus() == Reservation.ReservationStatus.CANCELED) {
+            return;
+        }
+        if (!reservation.isCancelable()) {
+            throw new IllegalStateException("취소할 수 없는 예약 상태입니다: " + reservation.getStatus());
         }
 
-        productRepository.save(product);
+        // 같은 상품의 서로 다른 예약 취소도 직렬화해 lost update를 막는다.
+        Product product = productRepository.findByIdForUpdate(reservation.getProduct().getId())
+                .orElseThrow(() -> new IllegalArgumentException("상품을 찾을 수 없습니다."));
+        int restoredQuantity = product.getAvailableQuantity() + reservation.getQuantity();
+        if (restoredQuantity > product.getTotalQuantity()) {
+            throw new IllegalStateException("취소 후 재고가 전체 재고를 초과합니다.");
+        }
+        product.setAvailableQuantity(restoredQuantity);
+
+        // 남은 예약 수량에 맞춰 AVAILABLE / RESERVED 상태를 다시 계산한다.
+        product.updateReservationStatus();
+
         reservation.setStatus(Reservation.ReservationStatus.CANCELED);
-        reservationRepository.save(reservation);
     }
 
     @Override

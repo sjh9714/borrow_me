@@ -35,6 +35,5 @@
 ## 주장 경계
 
 - 이 다이어그램은 구현된 핵심 흐름과 검증 대상 경계를 설명하기 위한 단순화된 구조도이며, 운영 배포 토폴로지나 production SLO를 주장하지 않습니다.
-- 원본 README의 상품 목록 p95 `23ms`는 raw artifact가 없는 historical original record이며 현재 측정 완료 수치가 아닙니다.
 - 현재 raw artifact가 있는 상품 목록 값은 2026-05-23 clean repeat3 local snapshot p95 `358.1088ms`입니다.
-- 두 p95 값은 같은 조건의 반복 측정이나 현재 개선 폭으로 직접 비교하지 않습니다.
+- 이 값은 해당 로컬 실행의 snapshot이며 production 성능이나 개선 폭으로 확장하지 않습니다.
