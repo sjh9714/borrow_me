@@ -17,7 +17,7 @@
   통해 필요한 fetch join을 유지하는지 확인합니다.
 - `ProductQueryTest`의 repository query-count guard가 SQL 1회 이하를 유지하는지 확인합니다.
 - `ProductQueryTest`의 `GET /api/products` API 변환 경로가 security filter 쿼리를 제외하고 SQL 3회 이하를 유지하는지 확인합니다.
-- 원본 README의 p95 / throughput 수치는 raw k6 artifact가 없으므로, 새로 주장하려면 실행 환경과 k6 결과 파일을 함께 보존합니다.
+- 새 성능 주장을 추가하려면 실행 환경과 k6 결과 파일을 함께 보존합니다.
 
 검증 명령:
 
@@ -49,12 +49,11 @@
 
 증상:
 
-- README의 검색 p95 수치를 면접 또는 포트폴리오에서 설명해야 합니다.
+- 검색 local snapshot을 면접 또는 포트폴리오에서 설명해야 합니다.
 - 검색 부하 중 같은 사용자/키워드의 recent search row가 중복되어 500 응답이 발생합니다.
 
 확인할 것:
 
-- README의 검색 `p95 72ms`는 원본 README에 남아 있던 기록으로만 설명합니다.
 - 현재 코드 기준 local search snapshot은 `docs/evidence/k6/20260522T073727Z-search/`에 보존되어 있습니다.
 - `recent_search`는 `(user_id, keyword)` unique constraint와 MySQL upsert를 유지해야 같은 검색어 동시 요청에서 중복 row가 생기지 않습니다.
 - `ProductQueryTest`의 recent search concurrency guard가 통과하는지 확인합니다.
@@ -67,11 +66,11 @@
 BASE_URL=http://localhost:5000 k6/run-with-evidence.sh search
 ```
 
-현재 snapshot은 원본 검색 p95 72ms를 대체하지 않습니다. 같은 조건으로 반복 측정하기 전까지 운영 성능 claim으로 확장하지 않습니다.
+현재 snapshot은 단일 로컬 실행입니다. 같은 조건으로 반복 측정하기 전까지 운영 성능 claim으로 확장하지 않습니다.
 
 ## 4. 주장 경계
 
 - 팀 프로젝트 전체를 혼자 설계/구현했다고 표현하지 않습니다.
 - Flyway는 현재 schema baseline validation으로만 설명하고, 기존 production migration 이력을 복원했다고 주장하지 않습니다.
 - 현재 자동화된 회귀 근거는 query-count guard, reservation concurrency Testcontainers 테스트, Flyway baseline validation입니다.
-- p95 / throughput 수치는 원본 README 기록이며, 새 실행 환경이 보존되기 전까지 운영 성능 claim으로 확장하지 않습니다.
+- raw artifact가 없는 과거 p95 / throughput 수치는 공개 주장에 사용하지 않습니다.

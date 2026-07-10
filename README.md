@@ -2,10 +2,12 @@
 
 ![CI](https://github.com/sjh9714/borrow_me/actions/workflows/ci.yml/badge.svg)
 
-BorrowMe는 **가톨릭대학교 GGUM 해커톤에서 시작한 11인 팀 프로젝트**입니다.
+BorrowMe는 2024년 공개 팀 저장소에서 시작한 프로젝트입니다.
 대학생 간 물건 대여 흐름을 다루는 Spring Boot REST API이며,
 이 README는 백엔드 포트폴리오 관점에서 **예약 정합성, 상품 목록 조회 성능,
 알림 흐름, 테스트 근거**를 빠르게 확인할 수 있도록 요약합니다.
+
+2024년 팀 기여와 2026년 개인 후속 작업은 [`PROVENANCE.md`](PROVENANCE.md)에 분리했습니다.
 
 ## 30초 요약
 
@@ -15,7 +17,7 @@ BorrowMe는 **가톨릭대학교 GGUM 해커톤에서 시작한 11인 팀 프로
 | 백엔드 주제 | 수량 기반 예약, Pessimistic Lock 동시성 제어, 상품 목록 N+1 개선, 알림, k6 성능 테스트 |
 | 핵심 문제 | 동시에 예약해도 재고가 깨지지 않아야 하고, 목록/검색 API에서 불필요한 반복 쿼리를 줄여야 함 |
 | 현재 검증 | Testcontainers query-count/concurrency guard와 local k6 snapshot artifact 보존 |
-| 주의 | 운영 성능 claim이 아니라 로컬 재실행 snapshot과 원본 README historical record를 분리해 설명 |
+| 주의 | 현재 보존된 local snapshot과 자동 회귀 테스트 범위만 공개 근거로 사용 |
 
 ## 전체 아키텍처
 
@@ -51,27 +53,15 @@ raw artifact를 보존했습니다. 이 값은 현재 README에서 말할 수 �
 | checks | 10,683 / 10,683 성공 |
 | raw artifact | [`docs/evidence/k6/20260523T004642Z-product-listing/`][product-listing-repeat3] |
 
-## 원본 README 기록
-
-아래 값은 원본 README에 남아 있던 historical record입니다.
-상품 목록 p95 `23ms`는 raw k6 artifact가 없으므로
-**현재 측정 완료 수치로 주장하지 않습니다**.
-현재 clean repeat3 snapshot인 p95 `358.1088ms`와 같은 조건의 재현값으로 비교하지 않습니다.
-
-| 항목 | Before | After | 해석 |
-| --- | --- | --- | --- |
-| 상품 목록 p95 | 1,010ms | 23ms | 원본 README 기록, raw artifact 없음, 현재 measured claim 아님 |
-| 상품 목록 처리량 | 30 req/s | 253 req/s | 원본 README 기록, raw artifact 없음, 현재 measured claim 아님 |
-| 상품 목록 DB 쿼리 | 201회 | 3회 | 원본 README 기록 + 현재 query-count guard로 회귀 방지 |
-| 검색 p95 | - | 72ms | 원본 README 기록, raw artifact 없음, 현재 measured claim 아님 |
-
 ## 팀 구성과 본인 담당
 
-| 구분 | 내용 |
+| 시기 | 공개 근거로 확인되는 범위 |
 | --- | --- |
-| 이벤트 | 가톨릭대학교 GGUM 해커톤, 1박 2일, 2024 |
-| 팀 구성 | 11명: PM 2명, 디자이너 1명, 프론트엔드 2명, 백엔드 6명 |
-| 본인 담당 | 예약 시스템, Pessimistic Lock 기반 동시성 제어, N+1 개선, k6 성능 테스트, 알림 시스템 |
+| 2024 팀 작업 | 알림 기능과 NotificationController REST 전환 |
+| 2026 개인 후속 작업 | 조회/query-count guard, 예약 동시성·취소 재고 복원 검증, 테스트·evidence 정리 |
+
+팀 규모와 서비스 전체 역할은 공개 이력만으로 확정하지 않습니다. 원본 PR과 커밋 링크는
+[`PROVENANCE.md`](PROVENANCE.md)에서 확인할 수 있습니다.
 
 ## 이 레포가 증명하는 것
 ### 측정 완료
@@ -80,12 +70,6 @@ raw artifact를 보존했습니다. 이 값은 현재 README에서 말할 수 �
   p95 358.1088ms, HTTP 실패율 0.00%, checks 10,683 / 10,683 성공
 - 근거:
   [`docs/evidence/k6/20260523T004642Z-product-listing/`][product-listing-repeat3]
-
-### 원본 README 기록
-
-- 상품 목록 p95 1,010ms -> 23ms
-- 처리량 30 req/s -> 253 req/s
-- raw k6 artifact가 없어 현재 측정 claim으로 사용하지 않습니다.
 
 ### 시나리오 검증
 
@@ -191,11 +175,12 @@ BASE_URL=http://localhost:5000 k6/run-with-evidence.sh concurrent-reserve
 | --- | --- |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | 예약 정합성, 상품 목록 조회 경로, 팀 프로젝트 주장 경계 |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 전체 아키텍처 다이어그램과 상품/예약/알림 검증 경계 |
-| [`docs/PERF_RESULT.md`](docs/PERF_RESULT.md) | 원본 README 수치와 현재 local snapshot 해석 기준 |
+| [`docs/PERF_RESULT.md`](docs/PERF_RESULT.md) | 현재 보존된 local snapshot 해석 기준 |
 | [`docs/PRODUCT_LIST_PERF.md`](docs/PRODUCT_LIST_PERF.md) | 상품 목록 조회 N+1 개선과 p95/처리량/쿼리 수 기록 |
 | [`docs/RESERVATION_CONSISTENCY.md`](docs/RESERVATION_CONSISTENCY.md) | 재고 50개 / 100 VU 동시 예약 정합성 개선 |
 | [`docs/TESTING.md`](docs/TESTING.md) | Product 목록/검색 query guard와 reservation concurrency 검증 범위 |
-| [`docs/TEAM_CONTRIBUTION.md`](docs/TEAM_CONTRIBUTION.md) | 11인 팀 프로젝트에서 본인 담당 범위와 포트폴리오 주장 경계 |
+| [`PROVENANCE.md`](PROVENANCE.md) | 2024 팀 작업과 2026 개인 후속 작업의 공개 근거 |
+| [`docs/TEAM_CONTRIBUTION.md`](docs/TEAM_CONTRIBUTION.md) | 포트폴리오 기여 주장 경계 요약 |
 | [`docs/MIGRATION_STRATEGY.md`](docs/MIGRATION_STRATEGY.md) | Flyway baseline validation과 migration 주장 범위 |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | 상품 목록 성능 회귀, 예약 재고 불일치, 검색 성능 claim 확인 절차 |
 | [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) | query-count 자동 회귀 테스트, Flyway, 운영 성능 claim의 한계 |

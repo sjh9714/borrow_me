@@ -23,4 +23,4 @@ checks_failed=0
 query_count=not_available_in_k6_artifact
 raw_artifacts=console.txt,metadata.txt,summary.json
 redaction=summary.json setup_data JWT was redacted before commit; k6 metrics and root_group are unchanged.
-notes=Current remeasurement snapshot only. Do not merge with the historical original README record p95 23ms / throughput 253 req/s.
+notes=Current local remeasurement snapshot only. Do not compare it with unsupported historical records or production performance.

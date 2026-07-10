@@ -216,4 +216,120 @@ class ReservationConcurrencyTest {
         assertThat(finalProduct.getAvailableQuantity()).isEqualTo(50);
         assertThat(finalProduct.getReservationStatus()).isEqualTo(Product.ReservationStatus.AVAILABLE);
     }
+
+    @Test
+    @DisplayName("같은 예약을 두 번 취소해도 재고는 한 번만 복원")
+    void duplicateCancellation_shouldRestoreStockOnlyOnce() {
+        Long reservationId = createReservation(userIds.get(0), 5);
+
+        reservationService.cancelReservation(reservationId);
+        reservationService.cancelReservation(reservationId);
+
+        assertReservationCancelledWithStock(reservationId, 50);
+    }
+
+    @Test
+    @DisplayName("완료된 예약은 취소할 수 없고 재고도 복원하지 않음")
+    void completedReservation_shouldRejectCancellationWithoutRestoringStock() {
+        Long reservationId = createReservation(userIds.get(0), 5);
+        transactionTemplate.executeWithoutResult(status -> {
+            Reservation reservation = reservationRepository.findById(reservationId).orElseThrow();
+            reservation.setStatus(Reservation.ReservationStatus.COMPLETED);
+        });
+
+        assertThatThrownBy(() -> reservationService.cancelReservation(reservationId))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("취소할 수 없는 예약 상태");
+
+        transactionTemplate.executeWithoutResult(status -> {
+            Product product = productRepository.findById(productId).orElseThrow();
+            Reservation reservation = reservationRepository.findById(reservationId).orElseThrow();
+            assertThat(product.getAvailableQuantity()).isEqualTo(45);
+            assertThat(product.getReservationStatus()).isEqualTo(Product.ReservationStatus.RESERVED);
+            assertThat(reservation.getStatus()).isEqualTo(Reservation.ReservationStatus.COMPLETED);
+        });
+    }
+
+    @Test
+    @DisplayName("같은 예약을 동시에 취소해도 재고는 한 번만 복원")
+    void concurrentDuplicateCancellation_shouldRestoreStockOnlyOnce() throws Exception {
+        Long reservationId = createReservation(userIds.get(0), 5);
+        int threadCount = 20;
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        CountDownLatch readyLatch = new CountDownLatch(threadCount);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+
+        for (int i = 0; i < threadCount; i++) {
+            futures.add(executor.submit(() -> {
+                readyLatch.countDown();
+                startLatch.await();
+                reservationService.cancelReservation(reservationId);
+                return null;
+            }));
+        }
+
+        readyLatch.await();
+        startLatch.countDown();
+        for (Future<?> future : futures) {
+            future.get();
+        }
+        executor.shutdown();
+
+        assertReservationCancelledWithStock(reservationId, 50);
+    }
+
+    @Test
+    @DisplayName("같은 상품의 서로 다른 예약을 동시에 취소해도 두 재고 복원을 모두 보존")
+    void concurrentCancellationsForSameProduct_shouldNotLoseStockUpdates() throws Exception {
+        Long firstReservationId = createReservation(userIds.get(0), 3);
+        Long secondReservationId = createReservation(userIds.get(1), 2);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch readyLatch = new CountDownLatch(2);
+        CountDownLatch startLatch = new CountDownLatch(1);
+
+        Future<?> first = executor.submit(() -> cancelAfterBarrier(firstReservationId, readyLatch, startLatch));
+        Future<?> second = executor.submit(() -> cancelAfterBarrier(secondReservationId, readyLatch, startLatch));
+
+        readyLatch.await();
+        startLatch.countDown();
+        first.get();
+        second.get();
+        executor.shutdown();
+
+        assertReservationCancelledWithStock(firstReservationId, 50);
+        Reservation secondReservation = transactionTemplate.execute(status ->
+                reservationRepository.findById(secondReservationId).orElseThrow());
+        assertThat(secondReservation.getStatus()).isEqualTo(Reservation.ReservationStatus.CANCELED);
+    }
+
+    private Long createReservation(Long userId, int quantity) {
+        return transactionTemplate.execute(status -> {
+            Product product = entityManager.find(Product.class, productId);
+            User user = entityManager.find(User.class, userId);
+            return reservationService.reserve(product, user, quantity).getId();
+        });
+    }
+
+    private Void cancelAfterBarrier(Long reservationId, CountDownLatch readyLatch, CountDownLatch startLatch) {
+        try {
+            readyLatch.countDown();
+            startLatch.await();
+            reservationService.cancelReservation(reservationId);
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("취소 동시성 테스트가 중단되었습니다.", e);
+        }
+    }
+
+    private void assertReservationCancelledWithStock(Long reservationId, int expectedAvailableQuantity) {
+        transactionTemplate.executeWithoutResult(status -> {
+            Product product = productRepository.findById(productId).orElseThrow();
+            Reservation reservation = reservationRepository.findById(reservationId).orElseThrow();
+            assertThat(product.getAvailableQuantity()).isEqualTo(expectedAvailableQuantity);
+            assertThat(product.getReservationStatus()).isEqualTo(Product.ReservationStatus.AVAILABLE);
+            assertThat(reservation.getStatus()).isEqualTo(Reservation.ReservationStatus.CANCELED);
+        });
+    }
 }
