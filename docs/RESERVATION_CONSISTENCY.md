@@ -1,23 +1,13 @@
 # 예약 정합성
 
-BorrowMe의 예약 기능은 수량이 있는 상품에 여러 사용자가 동시에 예약을 시도할 때 재고 초과
-예약이 발생하지 않아야 합니다. 이 문서는 README의 동시 예약 수치와 현재 Testcontainers/k6 snapshot을
-분리해 정리합니다.
+BorrowMe의 예약 기능은 수량이 있는 상품에 여러 사용자가 동시에 예약을 시도하거나 같은 예약을
+반복 취소해도 재고 불변식을 유지해야 합니다. 이 문서는 현재 Testcontainers 테스트와 local k6
+snapshot으로 확인되는 범위만 정리합니다.
 
 ## 문제
 
 재고 50개인 상품에 100 VU가 동시에 예약을 시도하면, 단순 읽기-수정-쓰기 방식에서는 여러
 요청이 같은 재고 값을 읽고 모두 성공할 수 있습니다.
-
-## Before
-
-아래 Before/After는 원본 README 기록 기준이며, 당시 raw k6 artifact는 보존되어 있지 않습니다.
-
-| 항목 | 값 |
-| --- | --- |
-| 조건 | 동시 예약 100 VU, 재고 50개 |
-| 예약 성공 | 100건 |
-| 최종 재고 | 불일치 |
 
 ## 해결
 
@@ -25,7 +15,7 @@ BorrowMe의 예약 기능은 수량이 있는 상품에 여러 사용자가 동�
 - DB에서는 `SELECT FOR UPDATE`로 같은 상품 재고 변경을 직렬화합니다.
 - Hibernate 1차 캐시가 잠금 이후 최신 재고 확인을 흐리지 않도록 `entityManager.detach()`를 함께 사용했습니다.
 
-## After
+## 자동 검증 결과
 
 | 항목 | 값 |
 | --- | --- |
@@ -34,6 +24,8 @@ BorrowMe의 예약 기능은 수량이 있는 상품에 여러 사용자가 동�
 | 최종 재고 | 0 |
 | 정합성 | 재고 초과 예약 방지 |
 | 재고 부족 실패 | 예약 row 0건, 재고 50개 유지 |
+| 동일 예약 중복 취소 | CANCELED 상태를 확인해 재고 한 번만 복원 |
+| 같은 상품의 동시 취소 | Product row lock으로 두 복원 값을 모두 보존 |
 
 ## 현재 로컬 k6 snapshot
 
@@ -60,7 +52,6 @@ BorrowMe의 예약 기능은 수량이 있는 상품에 여러 사용자가 동�
 
 ## 측정 한계
 
-- 동시 예약 Before/After 수치는 README에 남은 k6 기록 기준입니다.
 - 현재 자동 검증은 `ReservationConcurrencyTest`의 Testcontainers 시나리오 검증이고, 2026-05-22 local k6 snapshot은 해당 실행 시점의 worktree/fixture 단일 재실행 근거입니다.
 - k6 artifact metadata에는 당시 `git status`가 포함되어 있으며, clean commit 기준 반복 측정은 추가 측정 예정입니다.
 - CPU, memory, DB 버전 등 실행 환경 세부값은 현재 확인되지 않아 추가하지 않습니다.
