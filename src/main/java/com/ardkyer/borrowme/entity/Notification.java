@@ -6,6 +6,13 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 @Entity
+@Table(
+        name = "notification",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_notification_reservation_event",
+                columnNames = {"reservation_id", "reservation_event_key"}
+        )
+)
 @Getter
 @Setter
 public class Notification {
@@ -40,6 +47,13 @@ public class Notification {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reply_id")
     private Reply reply;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reservation_id")
+    private Reservation reservation;
+
+    @Column(name = "reservation_event_key", length = 64)
+    private String reservationEventKey;
 
     public Long getProductId() {
         return product != null ? product.getId() : null;

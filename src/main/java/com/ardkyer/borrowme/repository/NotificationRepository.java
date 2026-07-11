@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
@@ -25,4 +26,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Modifying
     @Query("DELETE FROM Notification n WHERE n.reply.id IN (SELECT r.id FROM Reply r WHERE r.parentComment.id = :commentId)")
     void deleteAllByParentCommentId(@Param("commentId") Long commentId);
+
+    Optional<Notification> findByReservationIdAndReservationEventKey(Long reservationId, String reservationEventKey);
+
+    long countByReservationId(Long reservationId);
 }

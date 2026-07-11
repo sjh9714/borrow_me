@@ -15,8 +15,9 @@ import java.util.Set;
 
 @Repository
 public interface ProductRepository extends JpaRepository<Product, Long> {
-    List<Product> findByUserOrderByCreatedAtDesc(User user);
-    List<Product> findByUserOrderByCreatedAtDesc(User user, Pageable pageable);
+    List<Product> findAllByArchivedAtIsNull();
+    List<Product> findByUserAndArchivedAtIsNullOrderByCreatedAtDesc(User user);
+    List<Product> findByUserAndArchivedAtIsNullOrderByCreatedAtDesc(User user, Pageable pageable);
 
     @Query("SELECT p FROM Product p JOIN p.reservations r WHERE r.user = :user")
     List<Product> findByReservationsUser(User user);
@@ -27,9 +28,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             LEFT JOIN FETCH p.user u
             LEFT JOIN FETCH u.roles
             LEFT JOIN FETCH p.hashtags
-            WHERE p.title LIKE CONCAT('%', :query, '%')
+            WHERE p.archivedAt IS NULL
+              AND (p.title LIKE CONCAT('%', :query, '%')
                OR p.description LIKE CONCAT('%', :query, '%')
-               OR u.username LIKE CONCAT('%', :query, '%')
+               OR u.username LIKE CONCAT('%', :query, '%'))
             """)
     List<Product> searchByKeywordWithDetails(@Param("query") String query);
 
@@ -40,11 +42,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             LEFT JOIN FETCH p.user u
             LEFT JOIN FETCH u.roles
             LEFT JOIN FETCH p.hashtags
-            WHERE filterTag.name IN :hashtags
+            WHERE p.archivedAt IS NULL
+              AND filterTag.name IN :hashtags
             """)
     List<Product> findByHashtagsNameInWithDetails(@Param("hashtags") Set<String> hashtags);
 
-    @Query("SELECT p FROM Product p ORDER BY p.createdAt DESC")
+    @Query("SELECT p FROM Product p WHERE p.archivedAt IS NULL ORDER BY p.createdAt DESC")
     List<Product> findRecentProducts(Pageable pageable);
 
     @Query("""
@@ -52,12 +55,13 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             FROM Product p
             JOIN FETCH p.user u
             LEFT JOIN FETCH u.roles
-            WHERE p.user IN :users
+            WHERE p.archivedAt IS NULL
+              AND p.user IN :users
             ORDER BY p.createdAt DESC
             """)
     List<Product> findByUserInOrderByCreatedAtDesc(List<User> users, Pageable pageable);
 
-    @Query("SELECT DISTINCT p FROM Product p LEFT JOIN FETCH p.user u LEFT JOIN FETCH u.roles LEFT JOIN FETCH p.hashtags")
+    @Query("SELECT DISTINCT p FROM Product p LEFT JOIN FETCH p.user u LEFT JOIN FETCH u.roles LEFT JOIN FETCH p.hashtags WHERE p.archivedAt IS NULL")
     List<Product> findAllWithUserAndHashtags();
 
     @Query("""
@@ -66,11 +70,11 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             LEFT JOIN FETCH p.user u
             LEFT JOIN FETCH u.roles
             LEFT JOIN FETCH p.hashtags
-            WHERE p.id = :id
+            WHERE p.id = :id AND p.archivedAt IS NULL
             """)
     Optional<Product> findByIdWithUserAndHashtags(@Param("id") Long id);
 
-    @Query("SELECT DISTINCT p FROM Product p LEFT JOIN FETCH p.comments ORDER BY p.createdAt DESC")
+    @Query("SELECT DISTINCT p FROM Product p LEFT JOIN FETCH p.comments WHERE p.archivedAt IS NULL ORDER BY p.createdAt DESC")
     List<Product> findAllWithComments();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
