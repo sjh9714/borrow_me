@@ -15,7 +15,7 @@ public interface ProductService {
     Product uploadProduct(Product product, MultipartFile file, Set<String> hashtagNames) throws IOException;
     Optional<Product> getProductById(Long id);
     Product updateProduct(Product product);
-    void deleteProduct(Long id);
+    void archiveProduct(Long id, User actor);
 
     S3Object getProductFile(String fileName);
 

@@ -4,6 +4,9 @@ import com.amazonaws.services.s3.AmazonS3;
 import com.amazonaws.services.s3.model.ObjectMetadata;
 import com.amazonaws.services.s3.model.S3Object;
 import com.ardkyer.borrowme.entity.*;
+import com.ardkyer.borrowme.exception.DomainConflictException;
+import com.ardkyer.borrowme.exception.ForbiddenOperationException;
+import com.ardkyer.borrowme.exception.ResourceNotFoundException;
 import com.ardkyer.borrowme.repository.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -97,35 +100,34 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public List<Product> getProductsByUser(User user) {
-        return productRepository.findByUserOrderByCreatedAtDesc(user);
+        return productRepository.findByUserAndArchivedAtIsNullOrderByCreatedAtDesc(user);
     }
 
     @Override
     @Transactional
     public Product updateProduct(Product product) {
-        return productRepository.save(product);
+        Product lockedProduct = productRepository.findByIdForUpdate(product.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("상품을 찾을 수 없습니다."));
+        applyUpdate(lockedProduct, product);
+        return lockedProduct;
     }
 
     @Override
     @Transactional
-    public void deleteProduct(Long id) {
-        Optional<Product> productOptional = productRepository.findById(id);
-        if (productOptional.isPresent()) {
-            Product product = productOptional.get();
-            try {
-                amazonS3Client.deleteObject(bucketName, product.getImageUrl());
-            } catch (Exception e) {
-                log.error("Failed to delete image from S3: " + e.getMessage());
-            }
-            productRepository.deleteById(id);
-        } else {
-            throw new RuntimeException("Product not found with id: " + id);
+    public void archiveProduct(Long id, User actor) {
+        Product product = productRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("상품을 찾을 수 없습니다."));
+        if (!product.getUser().getId().equals(actor.getId())) {
+            throw new ForbiddenOperationException("자신의 상품만 보관할 수 있습니다.");
+        }
+        if (product.getArchivedAt() == null) {
+            product.setArchivedAt(java.time.LocalDateTime.now());
         }
     }
 
     @Override
     public List<Product> getAllProducts() {
-        return productRepository.findAll();
+        return productRepository.findAllByArchivedAtIsNull();
     }
 
     @Override
@@ -140,7 +142,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public List<Product> getAllProductsWithSortedComments() {
-        List<Product> products = productRepository.findAll();
+        List<Product> products = productRepository.findAllByArchivedAtIsNull();
         products.forEach(product -> {
             Page<Comment> commentsPage = commentRepository.findByProductOrderByCreatedAtDesc(product, PageRequest.of(0, 5));
             product.setComments(new ArrayList<>(commentsPage.getContent()));
@@ -202,7 +204,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public List<Product> getRecentProductsByUser(User user, int limit) {
-        return productRepository.findByUserOrderByCreatedAtDesc(user, PageRequest.of(0, limit));
+        return productRepository.findByUserAndArchivedAtIsNullOrderByCreatedAtDesc(user, PageRequest.of(0, limit));
     }
 
     @Override
@@ -214,9 +216,12 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public Product updateProductWithImage(Product product, MultipartFile file) throws IOException {
-        if (product.getImageUrl() != null && !product.getImageUrl().isEmpty()) {
+        Product lockedProduct = productRepository.findByIdForUpdate(product.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("상품을 찾을 수 없습니다."));
+        String previousImageUrl = lockedProduct.getImageUrl();
+        if (previousImageUrl != null && !previousImageUrl.isEmpty()) {
             try {
-                amazonS3Client.deleteObject(bucketName, product.getImageUrl());
+                amazonS3Client.deleteObject(bucketName, previousImageUrl);
             } catch (Exception e) {
                 log.error("Failed to delete old image from S3: " + e.getMessage());
             }
@@ -234,8 +239,26 @@ public class ProductServiceImpl implements ProductService {
             throw new IOException("Failed to upload image to S3: " + e.getMessage());
         }
 
-        product.setImageUrl(fileName);
-        return productRepository.save(product);
+        applyUpdate(lockedProduct, product);
+        lockedProduct.setImageUrl(fileName);
+        return lockedProduct;
+    }
+
+    private void applyUpdate(Product target, Product requested) {
+        if (requested.getTotalQuantity() == null || requested.getTotalQuantity() <= 0) {
+            throw new IllegalArgumentException("전체 재고는 1개 이상이어야 합니다.");
+        }
+        int activeHold = target.getTotalQuantity() - target.getAvailableQuantity();
+        if (requested.getTotalQuantity() < activeHold) {
+            throw new DomainConflictException(
+                    "전체 재고를 현재 대여 중인 수량(" + activeHold + ")보다 작게 변경할 수 없습니다."
+            );
+        }
+        target.setTitle(requested.getTitle());
+        target.setDescription(requested.getDescription());
+        target.setTotalQuantity(requested.getTotalQuantity());
+        target.setAvailableQuantity(requested.getTotalQuantity() - activeHold);
+        target.updateReservationStatus();
     }
 
     private String getFileExtension(String originalFilename) {

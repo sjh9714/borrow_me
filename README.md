@@ -2,192 +2,172 @@
 
 ![CI](https://github.com/sjh9714/borrow_me/actions/workflows/ci.yml/badge.svg)
 
-BorrowMe는 2024년 공개 팀 저장소에서 시작한 프로젝트입니다.
-대학생 간 물건 대여 흐름을 다루는 Spring Boot REST API이며,
-이 README는 백엔드 포트폴리오 관점에서 **예약 정합성, 상품 목록 조회 성능,
-알림 흐름, 테스트 근거**를 빠르게 확인할 수 있도록 요약합니다.
+BorrowMe는 물건을 대여하고 반납하는 과정을 다룬 Spring Boot API입니다.
+2024년에는 첫 백엔드 팀 프로젝트로 알림을 프론트엔드와 연결했고,
+2026년에 코드를 다시 열어 요청부터 반납까지의 대여 생명주기를 완성했습니다.
 
-2024년 팀 기여와 2026년 개인 후속 작업은 [`PROVENANCE.md`](PROVENANCE.md)에 분리했습니다.
+2024년 팀 작업과 2026년 개인 작업은 [`PROVENANCE.md`](PROVENANCE.md)에서 나눠 설명합니다.
 
-## 30초 요약
+## 먼저 볼 것
 
-| 구분 | 내용 |
+| 궁금한 점 | 바로 확인할 곳 |
 | --- | --- |
-| 프로젝트 | 대학생 간 유휴 물건을 빌려주고 빌릴 수 있는 물건 대여 플랫폼 |
-| 백엔드 주제 | 수량 기반 예약, Pessimistic Lock 동시성 제어, 상품 목록 N+1 개선, 알림, k6 성능 테스트 |
-| 핵심 문제 | 동시에 예약해도 재고가 깨지지 않아야 하고, 목록/검색 API에서 불필요한 반복 쿼리를 줄여야 함 |
-| 현재 검증 | Testcontainers query-count/concurrency guard와 local k6 snapshot artifact 보존 |
-| 주의 | 현재 보존된 local snapshot과 자동 회귀 테스트 범위만 공개 근거로 사용 |
+| 대여 상태와 역할 규칙 | [`ReservationServiceImpl`](src/main/java/com/ardkyer/borrowme/service/ReservationServiceImpl.java) |
+| 동시 요청에서 재고를 지키는 방법 | [`ReservationConcurrencyTest`](src/test/java/com/ardkyer/borrowme/ReservationConcurrencyTest.java) |
+| 승인·인도·반납 권한과 재시도 | [`ReservationLifecycleIntegrationTest`](src/test/java/com/ardkyer/borrowme/ReservationLifecycleIntegrationTest.java) |
+| 기존 DB를 새 상태로 옮기는 방법 | [`V2__reservation_lifecycle.sql`](src/main/resources/db/migration/V2__reservation_lifecycle.sql) |
 
-## 전체 아키텍처
+## 어디서 시작했나
 
-![BorrowMe 전체 아키텍처](docs/assets/architecture/overall-architecture.svg)
+BorrowMe는 2024년 GGUM 해커톤에서 약 2개월 동안 진행한 11인 팀 프로젝트였습니다.
+이 정보와 프론트엔드 연동·팀 시연 경험은 저장소 소유자가 확인한 사실입니다.
+기존 팀 저장소는 현재 비공개이므로, 접근할 수 없는 PR을 근거로 제시하지 않습니다.
 
-이 다이어그램은 후보자 담당 범위 중심으로 상품 목록 조회, 예약 정합성, 알림 흐름과
-Testcontainers MySQL 검증 경계를 단순화해 보여줍니다. 상세 설명은
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)에 정리했습니다.
+당시 제가 맡은 범위는 다음과 같습니다.
 
-| 핵심 설계 판단 | 이유 | 검증/주장 경계 |
-| --- | --- | --- |
-| Product / Reservation / Notification 흐름 분리 | 목록 조회, 재고 차감, 알림 처리를 면접에서 독립적으로 설명하기 위함 | 구현된 API/service 흐름 기준 |
-| Reservation Service에서 Pessimistic Lock 사용 | 동시 예약 시 재고가 음수가 되지 않는 정합성이 우선 | Testcontainers 동시 예약 시나리오 검증 |
-| Product Service 조회 경로에 query-count guard 유지 | 상품 목록 N+1 회귀를 자동 테스트로 감시 | 현재 guard와 local k6 snapshot 범위 |
-| Testcontainers MySQL로 핵심 검증 수행 | MySQL 기준 query/concurrency 동작을 확인 | 운영 배포 토폴로지나 production SLO 주장 아님 |
+- 댓글·답글 알림 생성
+- 알림 조회, 읽음 처리, 읽은 알림 삭제
+- `NotificationController`의 REST API 전환
+- 프론트엔드 연동과 팀 시연
 
-이 다이어그램은 구현된 핵심 흐름과 검증 대상 경계를 설명하기 위한 단순화된 구조도이며, 운영 배포 토폴로지나 production SLO를 주장하지 않습니다.
+2024년 예약 기능 전체를 제가 만들었다고 설명하지 않습니다.
 
-## 현재 clean repeat3 local snapshot
+## 2026년에 다시 본 문제
 
-2026-05-23에 clean commit 기준으로 `product-listing` k6 시나리오를 재실행하고
-raw artifact를 보존했습니다. 이 값은 현재 README에서 말할 수 있는
-**현재 local snapshot**입니다.
+기존 코드의 예약은 요청 즉시 재고를 차감하고, 취소하면 복원하는 수준에 머물러 있었습니다.
+상품 소유자가 요청을 승인하고 물건을 인도한 뒤 반납을 확인하는 경로가 없었고,
+누가 어떤 상태를 바꿘는지도 남지 않았습니다.
 
-| 항목 | 값 |
-| --- | --- |
-| 시나리오 | `product-listing`, 30 VU, 30초 |
-| 실행 환경 | local app `localhost:5001`, throwaway Docker MySQL `shop:3307`, `k6/setup-data.sql` fixture |
-| p50 | 121.6ms |
-| p95 | 358.1088ms |
-| p99 | 557.66ms |
-| HTTP 실패율 | 0.00% |
-| checks | 10,683 / 10,683 성공 |
-| raw artifact | [`docs/evidence/k6/20260523T004642Z-product-listing/`][product-listing-repeat3] |
+예약 버튼 하나가 아니라 실제 대여 과정을 다루기 위해 다음 질문으로 범위를 다시 잡았습니다.
 
-## 팀 구성과 본인 담당
+- 대여자와 소유자는 각각 어떤 작업을 할 수 있는가?
+- 같은 요청이 반복되어도 재고와 알림이 한 번만 바뀌는가?
+- 상품을 숨겨도 진행 중인 대여를 반납할 수 있는가?
 
-| 시기 | 공개 근거로 확인되는 범위 |
-| --- | --- |
-| 2024 팀 작업 | 알림 기능과 NotificationController REST 전환 |
-| 2026 개인 후속 작업 | 조회/query-count guard, 예약 동시성·취소 재고 복원 검증, 테스트·evidence 정리 |
-
-팀 규모와 서비스 전체 역할은 공개 이력만으로 확정하지 않습니다. 원본 PR과 커밋 링크는
-[`PROVENANCE.md`](PROVENANCE.md)에서 확인할 수 있습니다.
-
-## 이 레포가 증명하는 것
-### 측정 완료
-
-- 상품 목록 clean repeat3:
-  p95 358.1088ms, HTTP 실패율 0.00%, checks 10,683 / 10,683 성공
-- 근거:
-  [`docs/evidence/k6/20260523T004642Z-product-listing/`][product-listing-repeat3]
-
-### 시나리오 검증
-
-- 재고 50개 상품에 100명 동시 예약:
-  성공 50건, 최종 재고 0, 재고 부족 실패 시 row·재고 불변
-- 인증 `GET /api/products`:
-  팔로우 여부 true/false 응답과 SQL 5회 이하 query-count guard
-- ranking data path:
-  상위 사용자, 최근 상품, 팔로우 여부 조합을 SQL 5회 이하로 유지
-- `GET /ranking` handler/model assembly:
-  topUsers/currentUser/recentProducts/followed flag 구성과 SQL 6회 이하 guard
-- Flyway baseline schema migration과 migration history 생성
-
-관련 문서는 [`docs/RESERVATION_CONSISTENCY.md`](docs/RESERVATION_CONSISTENCY.md),
-[`docs/MIGRATION_STRATEGY.md`](docs/MIGRATION_STRATEGY.md),
-[`docs/LIMITATIONS.md`](docs/LIMITATIONS.md)에 분리했습니다.
-
-README는 핵심 요약만 담고, 상세한 판단 근거와 한계는 `docs/`에 둡니다.
-
-## 주요 기능
-
-- JWT 기반 회원가입, 로그인, 토큰 인증
-- 상품 CRUD, 이미지 업로드, 해시태그 추출/검색
-- 수량 기반 상품 예약과 예약 취소
-- 팔로우, 좋아요, 댓글, 답글
-- 상품명, 설명, 사용자명, 운동/해시태그 기반 검색
-- 최근 검색어 관리
-- 팔로워 기반 랭킹
-- 댓글/답글/팔로우 알림과 읽음 처리
-- Gmail SMTP 이메일 인증
-- Swagger OpenAPI 문서
-
-## 기술 스택
-
-| 영역 | 기술 |
-| --- | --- |
-| Backend | Java 17, Spring Boot 3.1.5, Spring Web, Validation |
-| Security | Spring Security, JWT, BCrypt |
-| Persistence | Spring Data JPA, MySQL, H2 for lightweight tests, MySQL Testcontainers for evidence tests |
-| Storage / Mail | AWS S3, Spring Mail |
-| Docs / Test | springdoc-openapi, JUnit 5, Testcontainers, k6 |
-| Build | Gradle |
-
-[product-listing-repeat3]: docs/evidence/k6/20260523T004642Z-product-listing/
-
-## 구조
+## 현재 대여 흐름
 
 ```text
-src/main/java/com/ardkyer/borrowme/
-├── config/       # Security, JWT, S3, Email, OpenAPI, 예외 처리
-├── controller/   # 상품, 회원, 검색, 댓글, 알림, 팔로우 등 API
-├── dto/          # 인증/회원 요청과 응답 DTO
-├── entity/       # User, Product, Reservation, Comment, Follow 등
-├── repository/   # JPA Repository
-├── security/     # JWT 필터와 PrincipalDetails
-└── service/      # 도메인 서비스
+REQUESTED -> APPROVED -> BORROWED -> RETURNED
+    |            |
+    +-> REJECTED +-> CANCELED
+    +----------------> CANCELED
 ```
 
-## 실행 방법
+| 상태 | 의미 | 재고 |
+| --- | --- | --- |
+| `REQUESTED` | 대여자가 요청함 | 요청 수량 hold |
+| `APPROVED` | 소유자가 요청을 승인함 | hold 유지 |
+| `BORROWED` | 소유자가 인도를 확인함 | hold 유지 |
+| `RETURNED` | 소유자가 반납을 확인함 | 정확히 한 번 복원 |
+| `REJECTED` | 소유자가 요청을 거절함 | 정확히 한 번 복원 |
+| `CANCELED` | 대여자가 인도 전에 취소함 | 정확히 한 번 복원 |
 
-로컬 프로필은 MySQL `shop` 데이터베이스를 사용합니다.
+### 역할별 허용 작업
+
+| 행위자 | 할 수 있는 작업 |
+| --- | --- |
+| 대여자 | 대여 요청, `REQUESTED`/`APPROVED` 취소 |
+| 상품 소유자 | 승인, 거절, 인도 확인, 반납 확인 |
+| 관계없는 사용자 | 목록·상세·상태 변경 모두 차단 |
+
+응답 DTO는 현재 사용자가 실행할 수 있는 `allowedActions`와 전이 이력을 함께 돌려줍니다.
+
+## 재고를 바꾸는 방법
+
+대여 요청과 상태 변경은 모두 `ReservationServiceImpl`을 통합니다.
+
+1. `Product` 또는 `Reservation`을 `PESSIMISTIC_WRITE` 잠금으로 조회합니다.
+2. 현재 상태와 행위자 역할을 검사합니다.
+3. 상태, 재고, transition history, 알림을 같은 transaction에서 저장합니다.
+
+같은 action이 재시도되면 이미 도달한 상태를 반환합니다.
+transition과 알림에는 예약별 event key unique constraint도 두어 중복 저장을 막습니다.
+
+## 상품 수정과 보관
+
+상품의 전체 재고를 변경할 때는 `전체 재고 - 사용 가능 재고`를 활성 hold로 계산합니다.
+새 전체 재고가 활성 hold보다 작으면 변경을 거절합니다.
+
+`DELETE /api/products/{id}`는 행을 지우지 않고 `archived_at`을 기록합니다.
+보관된 상품은 목록과 새 대여 요청에서 제외되지만, 기존 대여의 반납과 이력은 남습니다.
+
+## API
+
+```text
+POST /api/products/{productId}/reservations
+GET  /api/reservations?perspective=BORROWER|OWNER
+GET  /api/reservations/{reservationId}
+POST /api/reservations/{reservationId}/actions
+```
+
+상태 변경 요청:
+
+```json
+{
+  "action": "APPROVE | REJECT | MARK_BORROWED | MARK_RETURNED | CANCEL",
+  "reason": "optional"
+}
+```
+
+기존 `POST /api/products/{id}/reserve`는 새 서비스로 위임하는 deprecated 경계로 남겨 두었습니다.
+응답의 `Deprecation` 헤더와 `Link` 헤더가 새 API를 안내합니다.
+
+## 자동 검증
+
+| 시나리오 | 검증 내용 |
+| --- | --- |
+| 재고 50개, 동시 요청 100건 | 성공 50건, 실패 50건, 최종 재고 0 |
+| 요청 -> 승인 -> 인도 -> 반납 | 상태·재고·이력·알림이 함께 바뀐 |
+| 권한 밖 접근 | 비관계자 조회와 역할 밖 action 차단 |
+| 중복·동시 취소/반납 | 재고, transition, 알림이 한 번만 반영 |
+| 전체 재고 수정 | 활성 hold 보존, hold보다 작은 값 거절 |
+| 상품 보관 | 새 요청 차단, 진행 중 대여 반납 허용 |
+| V1 -> V2 migration | 기존 상태 변환과 최초 transition 생성 |
+
+주요 테스트:
+
+- [`ReservationLifecycleIntegrationTest`](src/test/java/com/ardkyer/borrowme/ReservationLifecycleIntegrationTest.java)
+- [`ReservationConcurrencyTest`](src/test/java/com/ardkyer/borrowme/ReservationConcurrencyTest.java)
+- [`ReservationControllerTest`](src/test/java/com/ardkyer/borrowme/ReservationControllerTest.java)
+- [`FlywayMigrationTest`](src/test/java/com/ardkyer/borrowme/FlywayMigrationTest.java)
+
+## 실행
+
+필요 환경은 Java 17, MySQL, Docker(Testcontainers 실행 시)입니다.
 
 ```bash
 ./gradlew bootRun --args='--spring.profiles.active=local'
 ```
 
-로컬 실행에 필요한 대표 환경 변수는 다음과 같습니다.
-
-| 변수 | 용도 |
-| --- | --- |
-| `DB_USERNAME`, `DB_PASSWORD` | MySQL 접속 정보 |
-| `JWT_SECRET` | JWT 서명 키 |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | S3 업로드 |
-| `MAIL_USERNAME`, `MAIL_PASSWORD` | Gmail SMTP |
-
-테스트는 Java 17에서 Gradle로 실행합니다.
+프로덕션 프로필에서는 DB, JWT, AWS, mail 정보를 환경 변수로 주입합니다.
 
 ```bash
 JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew test
 ```
 
-## 성능 테스트
+Docker 데몬이 실행 중이어야 MySQL Testcontainers 테스트가 동작합니다.
 
-`k6/`에는 상품 목록, 검색, 동시 예약 시나리오가 정리되어 있습니다.
+## 기술 선택
 
-```bash
-BASE_URL=http://localhost:5000 k6 run k6/test-product-listing.js
-BASE_URL=http://localhost:5000 k6 run k6/test-search.js
-BASE_URL=http://localhost:5000 k6 run k6/test-concurrent-reserve.js
-```
-
-반복 측정 결과를 보존하려면 wrapper를 사용합니다.
-
-```bash
-BASE_URL=http://localhost:5000 k6/run-with-evidence.sh product-listing
-BASE_URL=http://localhost:5000 k6/run-with-evidence.sh search
-BASE_URL=http://localhost:5000 k6/run-with-evidence.sh concurrent-reserve
-```
+- Java 17, Spring Boot 3.1.5
+- Spring Data JPA, MySQL, Flyway
+- Spring Security, JWT
+- AWS S3, Spring Mail
+- JUnit 5, Testcontainers
 
 ## 문서
 
-| 문서 | 내용 |
-| --- | --- |
-| [`docs/DESIGN.md`](docs/DESIGN.md) | 예약 정합성, 상품 목록 조회 경로, 팀 프로젝트 주장 경계 |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 전체 아키텍처 다이어그램과 상품/예약/알림 검증 경계 |
-| [`docs/PERF_RESULT.md`](docs/PERF_RESULT.md) | 현재 보존된 local snapshot 해석 기준 |
-| [`docs/PRODUCT_LIST_PERF.md`](docs/PRODUCT_LIST_PERF.md) | 상품 목록 조회 N+1 개선과 p95/처리량/쿼리 수 기록 |
-| [`docs/RESERVATION_CONSISTENCY.md`](docs/RESERVATION_CONSISTENCY.md) | 재고 50개 / 100 VU 동시 예약 정합성 개선 |
-| [`docs/TESTING.md`](docs/TESTING.md) | Product 목록/검색 query guard와 reservation concurrency 검증 범위 |
-| [`PROVENANCE.md`](PROVENANCE.md) | 2024 팀 작업과 2026 개인 후속 작업의 공개 근거 |
-| [`docs/TEAM_CONTRIBUTION.md`](docs/TEAM_CONTRIBUTION.md) | 포트폴리오 기여 주장 경계 요약 |
-| [`docs/MIGRATION_STRATEGY.md`](docs/MIGRATION_STRATEGY.md) | Flyway baseline validation과 migration 주장 범위 |
-| [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | 상품 목록 성능 회귀, 예약 재고 불일치, 검색 성능 claim 확인 절차 |
-| [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) | query-count 자동 회귀 테스트, Flyway, 운영 성능 claim의 한계 |
-| [`docs/INTERVIEW_GUIDE.md`](docs/INTERVIEW_GUIDE.md) | 면접에서 설명할 핵심 질문과 안전한 답변 |
+- [`docs/RESERVATION_CONSISTENCY.md`](docs/RESERVATION_CONSISTENCY.md): 잠금, 전이, 재고 불변식
+- [`docs/MIGRATION_STRATEGY.md`](docs/MIGRATION_STRATEGY.md): V1 baseline과 V2 생명주기 migration
+- [`docs/TESTING.md`](docs/TESTING.md): 조회 경로·동시성 테스트 범위
+- [`docs/RUNBOOK.md`](docs/RUNBOOK.md): 재고 불일치 조사 절차
+- [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md): 현재 검증이 답하지 못하는 것
 
-## 참고 사항
+## 주장하지 않는 것
 
-- 이 저장소는 백엔드 API 중심이며 프론트엔드 코드는 포함하지 않습니다.
-- `application-prod.properties`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `PORT`를 외부에서 주입하는 배포용 설정입니다.
-- 새 성능 수치를 주장하려면 k6 실행 로그, summary, dataset 조건, git 상태를 함께 보존한 뒤 문서를 갱신합니다.
+- 2024년 예약 기능 전체를 혼자 구현했다는 주장
+- 접근할 수 없는 팀 PR을 공개 근거로 사용하는 일
+- 과거 수치와의 성능 개선율
+- 운영 환경의 성능, 사용자 수, 장기 가용성
+
+현재 공개 근거는 이 저장소의 코드와 자동 테스트입니다.

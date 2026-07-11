@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.annotation.DirtiesContext;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -37,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 @Testcontainers
 @ActiveProfiles("test")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ReservationConcurrencyTest {
 
     @Container
@@ -76,6 +78,8 @@ class ReservationConcurrencyTest {
     @BeforeEach
     void setUp() {
         transactionTemplate.execute(status -> {
+            entityManager.createQuery("DELETE FROM Notification").executeUpdate();
+            entityManager.createQuery("DELETE FROM ReservationTransition").executeUpdate();
             entityManager.createQuery("DELETE FROM Reservation").executeUpdate();
             entityManager.createQuery("DELETE FROM Product").executeUpdate();
             entityManager.createQuery("DELETE FROM User").executeUpdate();
@@ -229,24 +233,24 @@ class ReservationConcurrencyTest {
     }
 
     @Test
-    @DisplayName("완료된 예약은 취소할 수 없고 재고도 복원하지 않음")
-    void completedReservation_shouldRejectCancellationWithoutRestoringStock() {
+    @DisplayName("인도된 대여는 취소할 수 없고 재고도 복원하지 않음")
+    void borrowedReservation_shouldRejectCancellationWithoutRestoringStock() {
         Long reservationId = createReservation(userIds.get(0), 5);
         transactionTemplate.executeWithoutResult(status -> {
             Reservation reservation = reservationRepository.findById(reservationId).orElseThrow();
-            reservation.setStatus(Reservation.ReservationStatus.COMPLETED);
+            reservation.setStatus(Reservation.ReservationStatus.BORROWED);
         });
 
         assertThatThrownBy(() -> reservationService.cancelReservation(reservationId))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("취소할 수 없는 예약 상태");
+                .hasMessageContaining("BORROWED 상태에서 CANCEL");
 
         transactionTemplate.executeWithoutResult(status -> {
             Product product = productRepository.findById(productId).orElseThrow();
             Reservation reservation = reservationRepository.findById(reservationId).orElseThrow();
             assertThat(product.getAvailableQuantity()).isEqualTo(45);
             assertThat(product.getReservationStatus()).isEqualTo(Product.ReservationStatus.RESERVED);
-            assertThat(reservation.getStatus()).isEqualTo(Reservation.ReservationStatus.COMPLETED);
+            assertThat(reservation.getStatus()).isEqualTo(Reservation.ReservationStatus.BORROWED);
         });
     }
 

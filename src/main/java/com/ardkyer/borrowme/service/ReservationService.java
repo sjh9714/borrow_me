@@ -1,34 +1,41 @@
-
 package com.ardkyer.borrowme.service;
 
+import com.ardkyer.borrowme.dto.reservation.CreateReservationRequest;
+import com.ardkyer.borrowme.dto.reservation.ReservationAction;
+import com.ardkyer.borrowme.dto.reservation.ReservationPerspective;
+import com.ardkyer.borrowme.dto.reservation.ReservationResponse;
 import com.ardkyer.borrowme.entity.Product;
-import com.ardkyer.borrowme.entity.User;
 import com.ardkyer.borrowme.entity.Reservation;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import com.ardkyer.borrowme.entity.User;
 
 import java.util.List;
-import java.util.Optional;
 
 public interface ReservationService {
-    // 예약 생성
+    ReservationResponse createReservation(Long productId, User actor, CreateReservationRequest request);
+
+    List<ReservationResponse> getReservations(User actor, ReservationPerspective perspective);
+
+    ReservationResponse getReservation(Long reservationId, User actor);
+
+    ReservationResponse performAction(Long reservationId, User actor, ReservationAction action, String reason);
+
+    /**
+     * 기존 reserve endpoint를 위한 호환 경계. 신규 API와 같은 생명주기 서비스로 위임한다.
+     */
+    @Deprecated
     Reservation reserve(Product product, User user, int quantity);
 
-    // 예약 취소
+    @Deprecated
     void cancelReservation(Long reservationId);
 
-    // 사용자별 예약 조회
     List<Reservation> getUserReservations(User user);
 
-    // 상품별 예약 조회
     List<Reservation> getProductReservations(Product product);
 
-    // 특정 사용자의 특정 상품 예약 조회
     List<Reservation> getReservationByProductAndUser(Product product, User user);
 
-    // 예약 상태 변경
+    @Deprecated
     Reservation updateReservationStatus(Long reservationId, Reservation.ReservationStatus status);
 
-    // 예약 가능 여부 확인
     boolean canReserve(Product product, int quantity);
 }

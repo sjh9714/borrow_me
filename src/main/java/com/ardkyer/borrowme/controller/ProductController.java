@@ -164,21 +164,15 @@ public class ProductController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete a product", description = "Deletes an existing product")
+    @Operation(summary = "Archive a product", description = "Archives a product while preserving rental history")
     public ResponseEntity<?> deleteProduct(@PathVariable Long id, Authentication authentication) {
         User currentUser = userService.findByUsername(authentication.getName());
-        Product product = productService.getProductById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Product not found"));
-
-        if (!product.getUser().getId().equals(currentUser.getId())) {
-            return ResponseEntity.status(403).build();
-        }
-
-        productService.deleteProduct(id);
-        return ResponseEntity.ok().build();
+        productService.archiveProduct(id, currentUser);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/reserve")
+    @Deprecated
     @Operation(summary = "Reserve a product", description = "Creates a reservation for a product")
     public ResponseEntity<?> createReservation(
             @PathVariable Long id,
@@ -198,10 +192,13 @@ public class ProductController {
 
         Reservation reservation = reservationService.reserve(product, currentUser, request.getQuantity());
 
-        return ResponseEntity.ok(Map.of(
-                "reservationId", reservation.getId(),
-                "remainingQuantity", reservation.getProduct().getAvailableQuantity()
-        ));
+        return ResponseEntity.ok()
+                .header("Deprecation", "true")
+                .header("Link", "</api/products/" + id + "/reservations>; rel=\"successor-version\"")
+                .body(Map.of(
+                        "reservationId", reservation.getId(),
+                        "remainingQuantity", reservation.getProduct().getAvailableQuantity()
+                ));
     }
 
     @GetMapping("/images/{fileName:.+}")

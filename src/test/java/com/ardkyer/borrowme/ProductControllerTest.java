@@ -145,6 +145,7 @@ class ProductControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"quantity\": 1}"))
                 .andExpect(status().isOk())
+                .andExpect(header().string("Deprecation", "true"))
                 .andExpect(jsonPath("$.reservationId").value(100))
                 .andExpect(jsonPath("$.remainingQuantity").value(9));
     }
