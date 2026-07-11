@@ -62,6 +62,24 @@ REQUESTED -> APPROVED -> BORROWED -> RETURNED
 | `REJECTED` | 소유자가 요청을 거절함 | 정확히 한 번 복원 |
 | `CANCELED` | 대여자가 인도 전에 취소함 | 정확히 한 번 복원 |
 
+### 상태와 재고 지도
+
+![BorrowMe 대여 상태별 행위자와 재고 hold 또는 복원 시점](docs/assets/architecture/reservation-lifecycle@2x.png)
+
+[편집 가능한 diagrams.net 원본](docs/assets/architecture/reservation-lifecycle.drawio)
+
+다이어그램 transcript:
+
+- 시작: 대여자가 요청하면 `REQUESTED`가 되고 요청 수량만큼 재고를 hold합니다.
+
+1. 소유자가 요청을 승인하면 `APPROVED`가 되고 hold를 유지합니다.
+2. 소유자가 인도를 확인하면 `BORROWED`가 되고 hold를 유지합니다.
+3. 소유자가 반납을 확인하면 `RETURNED`가 되고 재고를 한 번 복원합니다.
+4. 소유자가 `REQUESTED`를 거절하면 `REJECTED`가 되고 재고를 한 번 복원합니다.
+5. 대여자는 `REQUESTED` 또는 `APPROVED`에서 취소할 수 있으며, `CANCELED`로 전이할 때 재고를 한 번 복원합니다.
+
+종료 action을 다시 요청해도 상태, 재고, 이력, 알림은 다시 바뀌지 않습니다.
+
 ### 역할별 허용 작업
 
 | 행위자 | 할 수 있는 작업 |
@@ -157,6 +175,7 @@ Docker 데몬이 실행 중이어야 MySQL Testcontainers 테스트가 동작합
 
 ## 문서
 
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): 요청·상태 변경·스토리지 경계
 - [`docs/RESERVATION_CONSISTENCY.md`](docs/RESERVATION_CONSISTENCY.md): 잠금, 전이, 재고 불변식
 - [`docs/MIGRATION_STRATEGY.md`](docs/MIGRATION_STRATEGY.md): V1 baseline과 V2 생명주기 migration
 - [`docs/TESTING.md`](docs/TESTING.md): 조회 경로·동시성 테스트 범위

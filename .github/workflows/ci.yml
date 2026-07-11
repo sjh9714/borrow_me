@@ -80,6 +80,8 @@ jobs:
               "## 어디서 시작했나",
               "## 2026년에 다시 본 문제",
               "## 현재 대여 흐름",
+              "docs/assets/architecture/reservation-lifecycle@2x.png",
+              "다이어그램 transcript:",
               "ReservationLifecycleIntegrationTest",
               "## 주장하지 않는 것",
           ]
@@ -103,7 +105,51 @@ jobs:
                   print(f"- {item}")
               raise SystemExit(1)
 
-          print("OK: story and evidence boundaries checked")
+          asset_dir = Path("docs/assets/architecture")
+          drawio = asset_dir / "reservation-lifecycle.drawio"
+          png = asset_dir / "reservation-lifecycle@2x.png"
+          absent = [str(path) for path in (drawio, png) if not path.exists()]
+          if absent:
+              print("Missing reservation lifecycle assets:")
+              for path in absent:
+                  print(f"- {path}")
+              raise SystemExit(1)
+
+          import struct
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse(drawio).getroot()
+          cell_ids = {cell.attrib.get("id") for cell in root.iter("mxCell")}
+          required_nodes = {
+              "requested", "approved", "borrowed",
+              "returned", "rejected", "canceled",
+          }
+          required_steps = {
+              "edge-approve", "edge-handoff", "edge-return",
+              "edge-reject", "edge-cancel-approved",
+          }
+          missing_cells = sorted((required_nodes | required_steps) - cell_ids)
+          if missing_cells:
+              print("Diagram is missing required states or steps:")
+              for cell in missing_cells:
+                  print(f"- {cell}")
+              raise SystemExit(1)
+
+          with png.open("rb") as image:
+              signature = image.read(8)
+              if signature != b"\x89PNG\r\n\x1a\n":
+                  raise SystemExit("Reservation lifecycle export is not a PNG")
+              length = struct.unpack(">I", image.read(4))[0]
+              chunk = image.read(4)
+              if chunk != b"IHDR" or length < 8:
+                  raise SystemExit("Reservation lifecycle PNG has no IHDR")
+              width, height = struct.unpack(">II", image.read(8))
+          if width < 2400 or height < 1200:
+              raise SystemExit(
+                  f"Reservation lifecycle PNG is not a 2x export: {width}x{height}"
+              )
+
+          print(f"OK: story/evidence/diagram checked ({width}x{height})")
           PY
       - name: Test
         run: ./gradlew test --no-daemon
