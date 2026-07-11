@@ -51,6 +51,9 @@ public class Product {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    @Column(name = "archived_at")
+    private LocalDateTime archivedAt;
+
     @JsonManagedReference
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @OrderBy("createdAt DESC")
@@ -112,6 +115,10 @@ public class Product {
     }
 
     public boolean isAvailableForReservation() {
-        return availableQuantity != null && availableQuantity > 0;
+        return archivedAt == null && availableQuantity != null && availableQuantity > 0;
+    }
+
+    public boolean isArchived() {
+        return archivedAt != null;
     }
 }

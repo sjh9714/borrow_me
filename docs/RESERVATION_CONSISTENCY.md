@@ -1,67 +1,59 @@
-# 예약 정합성
+# 대여 생명주기와 재고 정합성
 
-BorrowMe의 예약 기능은 수량이 있는 상품에 여러 사용자가 동시에 예약을 시도하거나 같은 예약을
-반복 취소해도 재고 불변식을 유지해야 합니다. 이 문서는 현재 Testcontainers 테스트와 local k6
-snapshot으로 확인되는 범위만 정리합니다.
+BorrowMe는 대여 요청 시 재고를 hold하고, 거절·취소·반납에서 한 번만 복원합니다.
+상태, 재고, 이력, 알림은 같은 transaction에서 바뀐다는 것이 핵심 불변식입니다.
 
-## 문제
+## 상태와 권한
 
-재고 50개인 상품에 100 VU가 동시에 예약을 시도하면, 단순 읽기-수정-쓰기 방식에서는 여러
-요청이 같은 재고 값을 읽고 모두 성공할 수 있습니다.
+```text
+REQUESTED -> APPROVED -> BORROWED -> RETURNED
+    |            |
+    +-> REJECTED +-> CANCELED
+    +----------------> CANCELED
+```
 
-## 해결
+- 대여자는 요청하고, 인도 전에 취소할 수 있습니다.
+- 상품 소유자는 승인, 거절, 인도 확인, 반납 확인을 수행합니다.
+- 관계없는 사용자는 목록, 상세, action API에 접근할 수 없습니다.
 
-- `@Lock(PESSIMISTIC_WRITE)`를 사용해 재고를 갱신하는 row를 잠급니다.
-- DB에서는 `SELECT FOR UPDATE`로 같은 상품 재고 변경을 직렬화합니다.
-- Hibernate 1차 캐시가 잠금 이후 최신 재고 확인을 흐리지 않도록 `entityManager.detach()`를 함께 사용했습니다.
+## 잠금 순서
 
-## 자동 검증 결과
+### 새 요청
 
-| 항목 | 값 |
+1. `Product` row를 `PESSIMISTIC_WRITE`로 잠글니다.
+2. archive 여부와 사용 가능 재고를 검사합니다.
+3. 재고를 hold하고 `REQUESTED` reservation을 저장합니다.
+4. 최초 transition과 소유자 알림을 저장합니다.
+
+### 상태 변경
+
+1. `Reservation` row를 잠글니다.
+2. 행위자 역할과 현재 상태를 확인합니다.
+3. 재고가 바뀐다면 같은 `Product` row를 잠글니다.
+4. 상태, transition, 알림을 저장합니다.
+
+같은 action을 다시 보내면 목표 상태를 그대로 반환합니다.
+`(reservation_id, event_key)` unique constraint가 transition과 알림의 중복 저장을 막습니다.
+
+## 자동 검증
+
+| 조건 | 기대 결과 |
 | --- | --- |
-| 조건 | 동시 예약 100 VU, 재고 50개 |
-| 예약 성공 | 50건 |
-| 최종 재고 | 0 |
-| 정합성 | 재고 초과 예약 방지 |
-| 재고 부족 실패 | 예약 row 0건, 재고 50개 유지 |
-| 동일 예약 중복 취소 | CANCELED 상태를 확인해 재고 한 번만 복원 |
-| 같은 상품의 동시 취소 | Product row lock으로 두 복원 값을 모두 보존 |
+| 재고 50, 동시 요청 100 | 성공 50, 실패 50, 최종 재고 0 |
+| 재고보다 큰 요청 | reservation row 없음, 재고 유지 |
+| 같은 취소 동시 재시도 | 재고 1회 복원 |
+| 같은 반납 동시 재시도 | 재고·transition·알림 1회 반영 |
+| 서로 다른 reservation 동시 취소 | 두 복원 결과를 모두 보존 |
+| 허용되지 않은 전이 | 409, side effect 없음 |
 
-## 현재 로컬 k6 snapshot
+실행:
 
-2026-05-22에 해당 실행 시점의 worktree와 `k6/setup-data.sql` fixture로 `concurrent-reserve`를 재실행했습니다.
+```bash
+./gradlew test --tests com.ardkyer.borrowme.ReservationConcurrencyTest
+./gradlew test --tests com.ardkyer.borrowme.ReservationLifecycleIntegrationTest
+```
 
-| 항목 | 값 |
-| --- | --- |
-| 조건 | 100 VU, 재고 50개 |
-| 예약 성공 | 50건 |
-| 재고 부족 실패 | 50건 |
-| 최종 재고 | 0 |
-| 예상 밖 오류 | 0건 |
-| p95 응답 시간 | 347.08ms |
-| raw artifact | `docs/evidence/k6/20260522T074050Z-concurrent-reserve/` |
+## 해석 범위
 
-## 설계 판단
-
-| 판단 | 이유 |
-| --- | --- |
-| 비관적 락 우선 | 해커톤 이후 포트폴리오 보강에서는 처리량보다 재고 정합성이 더 중요했습니다. |
-| 재고 감소와 예약 생성 같은 transaction | 예약 성공과 재고 감소가 분리되면 부분 실패를 설명하기 어렵습니다. |
-| 실패 요청 불변성 | 재고보다 큰 수량을 예약하려는 요청은 예약 row를 만들지 않고 재고를 바꾸지 않아야 합니다. |
-| 1차 캐시 주의 | 같은 persistence context의 오래된 entity 상태가 재고 확인을 흐릴 수 있습니다. |
-
-## 측정 한계
-
-- 현재 자동 검증은 `ReservationConcurrencyTest`의 Testcontainers 시나리오 검증이고, 2026-05-22 local k6 snapshot은 해당 실행 시점의 worktree/fixture 단일 재실행 근거입니다.
-- k6 artifact metadata에는 당시 `git status`가 포함되어 있으며, clean commit 기준 반복 측정은 추가 측정 예정입니다.
-- CPU, memory, DB 버전 등 실행 환경 세부값은 현재 확인되지 않아 추가하지 않습니다.
-- 운영 환경 성능이나 autoscaling을 주장하지 않습니다.
-
-## 면접에서 설명할 질문
-
-| 질문 | 답변 포인트 |
-| --- | --- |
-| 왜 비관적 락을 선택했나요? | 재고 초과 예약 방지와 결과 설명 가능성을 우선했습니다. |
-| `SELECT FOR UPDATE`는 언제 SQL로 나가나요? | transaction 안에서 잠금 조회가 실행될 때 row lock을 획득합니다. |
-| `entityManager.detach()`는 왜 필요했나요? | 같은 persistence context의 캐시된 상태가 최신 잠금 조회 결과와 섞이지 않게 했습니다. |
-| 실패한 50건은 어떻게 처리하나요? | 재고 부족 실패로 반환하고 예약 row를 만들지 않는 방향입니다. |
+이 테스트는 MySQL 8 Testcontainers의 정합성 시나리오입니다.
+운영 처리량, 응답 시간, 장기 가용성을 증명하지 않습니다.

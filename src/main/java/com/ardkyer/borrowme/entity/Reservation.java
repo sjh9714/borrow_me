@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "reservations")
@@ -24,9 +26,9 @@ public class Reservation {
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
 
-    @Column(name = "status")
+    @Column(name = "status", nullable = false)
     @Enumerated(EnumType.STRING)
-    private ReservationStatus status = ReservationStatus.PENDING;
+    private ReservationStatus status = ReservationStatus.REQUESTED;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -46,12 +48,17 @@ public class Reservation {
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;    // 예약 메모나 특이사항
 
+    @OneToMany(mappedBy = "reservation", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("createdAt ASC")
+    private List<ReservationTransition> transitions = new ArrayList<>();
+
     public enum ReservationStatus {
-        PENDING,    // 예약 대기중
-        CONFIRMED,  // 예약 확정
-        CANCELED,   // 예약 취소됨
-        COMPLETED,  // 대여 완료
-        RETURNED    // 반납 완료
+        REQUESTED,
+        APPROVED,
+        BORROWED,
+        RETURNED,
+        REJECTED,
+        CANCELED
     }
 
     @PrePersist
@@ -67,14 +74,15 @@ public class Reservation {
 
     // 예약 가능 여부 확인 메서드
     public boolean isActive() {
-        return status == ReservationStatus.PENDING ||
-                status == ReservationStatus.CONFIRMED;
+        return status == ReservationStatus.REQUESTED ||
+                status == ReservationStatus.APPROVED ||
+                status == ReservationStatus.BORROWED;
     }
 
     // 예약 취소 가능 여부 확인 메서드
     public boolean isCancelable() {
-        return status == ReservationStatus.PENDING ||
-                status == ReservationStatus.CONFIRMED;
+        return status == ReservationStatus.REQUESTED ||
+                status == ReservationStatus.APPROVED;
     }
 
     // 대여 기간 유효성 검사 메서드
@@ -88,7 +96,7 @@ public class Reservation {
 
     // 남은 대여 일수 계산 메서드
     public long getRemainingDays() {
-        if (rentalEndDate == null || status != ReservationStatus.CONFIRMED) {
+        if (rentalEndDate == null || status != ReservationStatus.BORROWED) {
             return 0;
         }
         LocalDateTime now = LocalDateTime.now();

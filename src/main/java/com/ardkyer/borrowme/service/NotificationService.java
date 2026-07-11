@@ -57,6 +57,28 @@ public class NotificationService {
         return notificationRepository.save(notification);
     }
 
+    public Notification createReservationNotification(
+            User recipient,
+            Reservation reservation,
+            String eventKey,
+            String message
+    ) {
+        return notificationRepository
+                .findByReservationIdAndReservationEventKey(reservation.getId(), eventKey)
+                .orElseGet(() -> {
+                    Notification notification = new Notification();
+                    notification.setUser(recipient);
+                    notification.setType(NotificationType.RESERVATION);
+                    notification.setProduct(reservation.getProduct());
+                    notification.setReservation(reservation);
+                    notification.setReservationEventKey(eventKey);
+                    notification.setPostTitle(reservation.getProduct().getTitle());
+                    notification.setCommenterName(reservation.getUser().getUsername());
+                    notification.setMessage(message);
+                    return notificationRepository.save(notification);
+                });
+    }
+
     public Notification getNotification(Long id) {
         return notificationRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Notification not found: " + id));
