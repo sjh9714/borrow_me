@@ -6,8 +6,8 @@
 
 | 항목 | 내용 |
 |---|---|
-| 배경 · 범위 | 2024 GGUM 해커톤(댓글 · 답글 알림 REST API) + 2026 개인 보강(대여 생명주기 · 동시성 · Flyway V2) |
-| 핵심 기술 | Java 17 · Spring Boot 3.1.5 · Spring Data JPA · MySQL · Flyway · Spring Security · JWT · Testcontainers |
+| 배경 | 2024 GGUM 해커톤(댓글 · 답글 알림 REST API) + 2026 개인 보강(대여 생명주기 · 동시성 · Flyway V2) |
+| 기술 | Java 17 · Spring Boot 3.1.5 · Spring Data JPA · MySQL · Flyway · Spring Security · JWT · Testcontainers |
 
 ## 대여 생명주기와 역할 권한
 
@@ -49,7 +49,8 @@
 POST /api/products/{productId}/reservations
 GET  /api/reservations?perspective=BORROWER|OWNER
 GET  /api/reservations/{reservationId}
-POST /api/reservations/{reservationId}/actions   # APPROVE | REJECT | MARK_BORROWED | MARK_RETURNED | CANCEL
+POST /api/reservations/{reservationId}/actions
+# action: APPROVE | REJECT | MARK_BORROWED | MARK_RETURNED | CANCEL
 ```
 
 *(기존 `POST /api/products/{id}/reserve`는 새 서비스로 위임하며 `Deprecation` · `Link` 헤더로 새 API를 안내합니다.)*
