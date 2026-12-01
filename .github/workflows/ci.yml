@@ -78,10 +78,8 @@ jobs:
           readme = Path("README.md").read_text(encoding="utf-8")
           required_readme = [
               "PROVENANCE.md",
-              "docs/assets/architecture/story-lifecycle-light.svg",
-              "docs/assets/architecture/story-lifecycle-dark.svg",
-              "docs/assets/architecture/story-concurrency-archive-light.svg",
-              "docs/assets/architecture/story-concurrency-archive-dark.svg",
+              "docs/assets/architecture/architecture-light.svg",
+              "docs/assets/architecture/architecture-dark.svg",
               "ReservationLifecycleIntegrationTest",
               "## 한계",
           ]
@@ -109,10 +107,8 @@ jobs:
           drawio = asset_dir / "reservation-lifecycle.drawio"
           png = asset_dir / "reservation-lifecycle@2x.png"
           story_svgs = [
-              asset_dir / "story-lifecycle-light.svg",
-              asset_dir / "story-lifecycle-dark.svg",
-              asset_dir / "story-concurrency-archive-light.svg",
-              asset_dir / "story-concurrency-archive-dark.svg",
+              asset_dir / "architecture-light.svg",
+              asset_dir / "architecture-dark.svg",
           ]
           absent = [str(path) for path in (drawio, png, *story_svgs) if not path.exists()]
           if absent:
