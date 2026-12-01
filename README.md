@@ -13,12 +13,7 @@
 
 기존 코드는 예약 요청 즉시 재고를 차감하고 취소 시 복원하는 수준이라 소유자의 승인 · 인도 · 반납 경로와 상태 변경 이력이 없었습니다. 6개 상태와 역할별 허용 작업을 정의하고 응답 DTO에 `allowedActions`와 전이 이력을 함께 내려 줍니다.
 
-```text
-REQUESTED (재고 hold) ──승인──▶ APPROVED ──인도──▶ BORROWED ──반납──▶ RETURNED (재고 1회 복원)
-    │                            │
-    ├──거절──▶ REJECTED (복원)    └──취소──▶ CANCELED (재고 1회 복원)
-    └──취소──▶ CANCELED (복원)
-```
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture/domain-lifecycle-dark.png"><img src="docs/assets/architecture/domain-lifecycle-light.png" alt="BorrowMe 6상태 대여 생명주기와 동시성 · 멱등성 제어" width="960"/></picture>
 
 | 행위자 | 허용 작업 |
 |---|---|
