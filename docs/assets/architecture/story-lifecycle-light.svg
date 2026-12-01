@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 310" width="880" height="310" role="img"><title>BorrowMe 대여 6상태 전이와 재고 hold 및 정확히 1회 복원 규칙</title><desc>REQUESTED 시점에 재고를 hold하고, APPROVED · BORROWED 동안 유지한 뒤 RETURNED · REJECTED · CANCELED 종료 전이 시 재고를 정확히 한 번 복원한다.</desc>
+<style>
+  .box { fill: #f6f8fa; stroke: #57606a; stroke-width: 1.5; }
+  .hot { fill: #ffebe9; stroke: #cf222e; stroke-width: 2; }
+  .good { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .accent { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.8; }
+  .panel { fill: none; stroke: #d0d7de; stroke-width: 1.5; stroke-dasharray: 6 5; }
+  .line { stroke: #57606a; stroke-width: 1.6; fill: none; }
+  .bad { stroke: #cf222e; stroke-width: 1.8; fill: none; }
+  .ok { stroke: #1a7f37; stroke-width: 1.8; fill: none; }
+  .blue { stroke: #0969da; stroke-width: 1.8; fill: none; }
+  .life { stroke: #8c959f; stroke-width: 1.2; stroke-dasharray: 4 4; }
+  text { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; fill: #1f2328; }
+  .t { font-size: 14.5px; font-weight: 600; }
+  .s { font-size: 12px; fill: #57606a; }
+  .h { font-size: 13.5px; font-weight: 700; }
+  .m { font-size: 11.5px; fill: #57606a; font-family: ui-monospace, Menlo, monospace; }
+  .red { fill: #cf222e; } .green { fill: #1a7f37; } .bluet { fill: #0969da; }
+  .ah { fill: #57606a; } .ahbad { fill: #cf222e; } .ahok { fill: #1a7f37; } .ahb { fill: #0969da; }
+</style>
+<defs>
+  <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker>
+  <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahbad" d="M0 0L10 5L0 10z"/></marker>
+  <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahok" d="M0 0L10 5L0 10z"/></marker>
+  <marker id="ablu" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahb" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="accent" x="20" y="56" width="170" height="74" rx="8"/>
+<text class="t" x="105.0" y="79.0" text-anchor="middle">REQUESTED</text>
+<text class="s" x="105.0" y="98.0" text-anchor="middle">대여자 요청</text>
+<text class="s" x="105.0" y="117.0" text-anchor="middle">재고 수량 hold</text>
+<rect class="box" x="235" y="56" width="170" height="74" rx="8"/>
+<text class="t" x="320.0" y="79.0" text-anchor="middle">APPROVED</text>
+<text class="s" x="320.0" y="98.0" text-anchor="middle">소유자 승인</text>
+<text class="s" x="320.0" y="117.0" text-anchor="middle">hold 유지</text>
+<rect class="box" x="450" y="56" width="170" height="74" rx="8"/>
+<text class="t" x="535.0" y="79.0" text-anchor="middle">BORROWED</text>
+<text class="s" x="535.0" y="98.0" text-anchor="middle">소유자 인도 확인</text>
+<text class="s" x="535.0" y="117.0" text-anchor="middle">hold 유지</text>
+<rect class="good" x="675" y="56" width="185" height="74" rx="8"/>
+<text class="t" x="767.5" y="79.0" text-anchor="middle">RETURNED</text>
+<text class="s" x="767.5" y="98.0" text-anchor="middle">소유자 반납 확인</text>
+<text class="s" x="767.5" y="117.0" text-anchor="middle">재고 정확히 1회 복원</text>
+<path class="line" d="M190 93L233 93" marker-end="url(#a)"/>
+<path class="line" d="M405 93L448 93" marker-end="url(#a)"/>
+<path class="ok" d="M620 93L673 93" marker-end="url(#ao)"/>
+<rect class="hot" x="125" y="196" width="210" height="74" rx="8"/>
+<text class="t" x="230.0" y="219.0" text-anchor="middle">REJECTED</text>
+<text class="s" x="230.0" y="238.0" text-anchor="middle">소유자 거절 (REQUESTED)</text>
+<text class="s" x="230.0" y="257.0" text-anchor="middle">재고 정확히 1회 복원</text>
+<rect class="hot" x="400" y="196" width="245" height="74" rx="8"/>
+<text class="t" x="522.5" y="219.0" text-anchor="middle">CANCELED</text>
+<text class="s" x="522.5" y="238.0" text-anchor="middle">대여자 취소 (REQUESTED · APPROVED)</text>
+<text class="s" x="522.5" y="257.0" text-anchor="middle">재고 정확히 1회 복원</text>
+<path class="bad" d="M105 130L185 194" marker-end="url(#ab)"/>
+<path class="bad" d="M145 130L445 194" marker-end="url(#ab)"/>
+<path class="bad" d="M320 130L495 194" marker-end="url(#ab)"/>
+<rect class="good" x="675" y="196" width="185" height="74" rx="8"/>
+<text class="t" x="767.5" y="219.0" text-anchor="middle">종료 후 재시도</text>
+<text class="s" x="767.5" y="238.0" text-anchor="middle">상태 · 재고 · 알림</text>
+<text class="s" x="767.5" y="257.0" text-anchor="middle">추가 변경 없음 (멱등)</text>
+<path class="ok" d="M645 233L673 233" marker-end="url(#ao)"/>
+</svg>

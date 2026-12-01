@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 290" width="880" height="290" role="img"><title>PESSIMISTIC_WRITE 재고 잠금 · 이벤트 키 유니크 제약 · 상품 보관 시 진행 중 반납 허용 구조</title><desc>재고 50개에 동시 100건 요청이 와도 PESSIMISTIC_WRITE로 50건만 성공시키고, 중복 취소/반납은 멱등 처리하며, 삭제 대신 archived_at 보관으로 기존 대여 반납을 허용한다.</desc>
+<style>
+  .box { fill: #161b22; stroke: #8b949e; stroke-width: 1.5; }
+  .hot { fill: #3d1214; stroke: #ff7b72; stroke-width: 2; }
+  .good { fill: #12261e; stroke: #3fb950; stroke-width: 2; }
+  .accent { fill: #122138; stroke: #58a6ff; stroke-width: 1.8; }
+  .panel { fill: none; stroke: #3d444d; stroke-width: 1.5; stroke-dasharray: 6 5; }
+  .line { stroke: #8b949e; stroke-width: 1.6; fill: none; }
+  .bad { stroke: #ff7b72; stroke-width: 1.8; fill: none; }
+  .ok { stroke: #3fb950; stroke-width: 1.8; fill: none; }
+  .blue { stroke: #58a6ff; stroke-width: 1.8; fill: none; }
+  .life { stroke: #6e7681; stroke-width: 1.2; stroke-dasharray: 4 4; }
+  text { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; fill: #e6edf3; }
+  .t { font-size: 14.5px; font-weight: 600; }
+  .s { font-size: 12px; fill: #9198a1; }
+  .h { font-size: 13.5px; font-weight: 700; }
+  .m { font-size: 11.5px; fill: #9198a1; font-family: ui-monospace, Menlo, monospace; }
+  .red { fill: #ff7b72; } .green { fill: #3fb950; } .bluet { fill: #58a6ff; }
+  .ah { fill: #8b949e; } .ahbad { fill: #ff7b72; } .ahok { fill: #3fb950; } .ahb { fill: #58a6ff; }
+</style>
+<defs>
+  <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker>
+  <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahbad" d="M0 0L10 5L0 10z"/></marker>
+  <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahok" d="M0 0L10 5L0 10z"/></marker>
+  <marker id="ablu" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahb" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="hot" x="20" y="28" width="250" height="72" rx="8"/>
+<text class="t" x="145.0" y="59.5" text-anchor="middle">1. 재고 50개 · 동시 요청 100건</text>
+<text class="s" x="145.0" y="78.5" text-anchor="middle">초과 대여 · 재고 음수 위험</text>
+<rect class="accent" x="340" y="28" width="250" height="72" rx="8"/>
+<text class="t" x="465.0" y="59.5" text-anchor="middle">PESSIMISTIC_WRITE 잠금</text>
+<text class="s" x="465.0" y="78.5" text-anchor="middle">상태 · 재고 · 이력 · 알림 단일 TX</text>
+<rect class="good" x="655" y="28" width="205" height="72" rx="8"/>
+<text class="t green" x="757.5" y="59.5" text-anchor="middle">성공 50 · 실패 50</text>
+<text class="s" x="757.5" y="78.5" text-anchor="middle">최종 재고 0 (동시성 검증)</text>
+<path class="bad" d="M270 64L338 64" marker-end="url(#ab)"/>
+<path class="ok" d="M590 64L653 64" marker-end="url(#ao)"/>
+<rect class="box" x="20" y="114" width="250" height="68" rx="8"/>
+<text class="t" x="145.0" y="143.5" text-anchor="middle">2. 중복 · 동시 취소/반납</text>
+<text class="s" x="145.0" y="162.5" text-anchor="middle">재고 이중 복원 · 알림 중복 위험</text>
+<rect class="accent" x="340" y="114" width="250" height="68" rx="8"/>
+<text class="t" x="465.0" y="143.5" text-anchor="middle">멱등 반환 + event key UNIQUE</text>
+<text class="s" x="465.0" y="162.5" text-anchor="middle">이미 도달한 상태면 재반영 차단</text>
+<rect class="good" x="655" y="114" width="205" height="68" rx="8"/>
+<text class="t" x="757.5" y="143.5" text-anchor="middle">재고 · 알림 1회 반영</text>
+<text class="s" x="757.5" y="162.5" text-anchor="middle">중복 저장 0건</text>
+<path class="line" d="M270 148L338 148" marker-end="url(#a)"/>
+<path class="ok" d="M590 148L653 148" marker-end="url(#ao)"/>
+<rect class="box" x="20" y="196" width="250" height="68" rx="8"/>
+<text class="t" x="145.0" y="225.5" text-anchor="middle">3. 상품 삭제 시 진행 중 대여</text>
+<text class="s" x="145.0" y="244.5" text-anchor="middle">물리 삭제하면 반납 · 이력 유실</text>
+<rect class="accent" x="340" y="196" width="250" height="68" rx="8"/>
+<text class="t" x="465.0" y="225.5" text-anchor="middle">archived_at 소프트 보관</text>
+<text class="s" x="465.0" y="244.5" text-anchor="middle">활성 hold 미만 재고 축소 거절</text>
+<rect class="good" x="655" y="196" width="205" height="68" rx="8"/>
+<text class="t" x="757.5" y="225.5" text-anchor="middle">새 대여 차단 · 반납 허용</text>
+<text class="s" x="757.5" y="244.5" text-anchor="middle">V1 → V2 Flyway 마이그레이션</text>
+<path class="line" d="M270 230L338 230" marker-end="url(#a)"/>
+<path class="ok" d="M590 230L653 230" marker-end="url(#ao)"/>
+</svg>
