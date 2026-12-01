@@ -77,13 +77,13 @@ jobs:
 
           readme = Path("README.md").read_text(encoding="utf-8")
           required_readme = [
-              "## 어디서 시작했나",
-              "## 2026년에 다시 본 문제",
-              "## 현재 대여 흐름",
-              "docs/assets/architecture/reservation-lifecycle@2x.png",
-              "다이어그램 transcript:",
+              "PROVENANCE.md",
+              "docs/assets/architecture/story-lifecycle-light.svg",
+              "docs/assets/architecture/story-lifecycle-dark.svg",
+              "docs/assets/architecture/story-concurrency-archive-light.svg",
+              "docs/assets/architecture/story-concurrency-archive-dark.svg",
               "ReservationLifecycleIntegrationTest",
-              "## 주장하지 않는 것",
+              "## 한계",
           ]
           missing = [item for item in required_readme if item not in readme]
           if missing:
@@ -108,7 +108,13 @@ jobs:
           asset_dir = Path("docs/assets/architecture")
           drawio = asset_dir / "reservation-lifecycle.drawio"
           png = asset_dir / "reservation-lifecycle@2x.png"
-          absent = [str(path) for path in (drawio, png) if not path.exists()]
+          story_svgs = [
+              asset_dir / "story-lifecycle-light.svg",
+              asset_dir / "story-lifecycle-dark.svg",
+              asset_dir / "story-concurrency-archive-light.svg",
+              asset_dir / "story-concurrency-archive-dark.svg",
+          ]
+          absent = [str(path) for path in (drawio, png, *story_svgs) if not path.exists()]
           if absent:
               print("Missing reservation lifecycle assets:")
               for path in absent:
@@ -117,6 +123,11 @@ jobs:
 
           import struct
           import xml.etree.ElementTree as ET
+
+          for svg_path in story_svgs:
+              svg_root = ET.parse(svg_path).getroot()
+              if not svg_root.tag.endswith("svg"):
+                  raise SystemExit(f"Not an SVG file: {svg_path}")
 
           root = ET.parse(drawio).getroot()
           cell_ids = {cell.attrib.get("id") for cell in root.iter("mxCell")}
