@@ -29,12 +29,12 @@
 
 ### 1. 동시 요청 · 중복 취소 방어 (`PESSIMISTIC_WRITE` + 이벤트 키 유니크)
 
-- **왜 이렇게 정했나**: 같은 상품에 동시 대여가 몰리거나 취소 · 반납이 두 번 들어오면 재고가 음수가 되거나 이중 복원됩니다.
-- **선택**: `Product` · `Reservation`을 `PESSIMISTIC_WRITE` 잠금으로 조회해 상태 · 재고 · 전이 이력 · 알림을 단일 트랜잭션에 저장했습니다. 이미 도달한 종료 action 재시도는 현재 상태를 멱등 반환하고, 전이 이력 · 알림에 예약별 event key 유니크 제약을 걸었습니다.
+- **배경**: 같은 상품에 동시 대여가 몰리거나 취소 · 반납이 두 번 들어오면 재고가 음수가 되거나 이중 복원됩니다.
+- **설계**: `Product` · `Reservation`을 `PESSIMISTIC_WRITE` 잠금으로 조회해 상태 · 재고 · 전이 이력 · 알림을 단일 트랜잭션에 저장했습니다. 이미 도달한 종료 action 재시도는 현재 상태를 멱등 반환하고, 전이 이력 · 알림에 예약별 event key 유니크 제약을 걸었습니다.
 
 ### 2. 상품 물리 삭제 대신 `archived_at` 소프트 보관 & 활성 hold 보호
 
-- **선택**: `DELETE /api/products/{id}`는 물리 삭제 대신 `archived_at` 보관으로 처리해 진행 중인 대여의 반납과 감사 이력이 깨지지 않게 했습니다. 전체 재고 수정 시 활성 hold(`전체 - 가용`)보다 작은 값은 거절하며, 기존 DB는 Flyway [`V2__reservation_lifecycle.sql`](src/main/resources/db/migration/V2__reservation_lifecycle.sql)로 이행합니다.
+- **설계**: `DELETE /api/products/{id}`는 물리 삭제 대신 `archived_at` 보관으로 처리해 진행 중인 대여의 반납과 감사 이력이 깨지지 않게 했습니다. 전체 재고 수정 시 활성 hold(`전체 - 가용`)보다 작은 값은 거절하며, 기존 DB는 Flyway [`V2__reservation_lifecycle.sql`](src/main/resources/db/migration/V2__reservation_lifecycle.sql)로 이행합니다.
 
 | 검증 시나리오 | 결과 · 근거 테스트 |
 |---|---|
