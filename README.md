@@ -13,7 +13,19 @@
 
 기존 코드는 예약 요청 즉시 재고를 차감하고 취소 시 복원하는 수준이라 소유자의 승인 · 인도 · 반납 경로와 상태 변경 이력이 없었습니다. 6개 상태와 역할별 허용 작업을 정의하고 응답 DTO에 `allowedActions`와 전이 이력을 함께 내려 줍니다.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture/domain-lifecycle-dark.png"><img src="docs/assets/architecture/domain-lifecycle-light.png" alt="BorrowMe 6상태 대여 생명주기와 동시성 · 멱등성 제어" width="960"/></picture>
+```mermaid
+stateDiagram-v2
+  [*] --> REQUESTED : 대여자 요청 (PESSIMISTIC_WRITE · 재고 차감)
+  REQUESTED --> APPROVED : 소유자 승인
+  REQUESTED --> REJECTED : 소유자 거절 (재고 복원)
+  REQUESTED --> CANCELLED : 대여자 취소 (재고 복원)
+  APPROVED --> PICKED_UP : 소유자 인도 확인
+  APPROVED --> CANCELLED : 대여자 취소 (재고 복원)
+  PICKED_UP --> RETURNED : 소유자 반납 확인 (재고 복원 · 보관 상품 허용)
+  REJECTED --> [*]
+  CANCELLED --> [*]
+  RETURNED --> [*]
+```
 
 | 행위자 | 허용 작업 |
 |---|---|
@@ -23,7 +35,13 @@
 
 ## 시스템 구조
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture/architecture-dark.svg"><img src="docs/assets/architecture/architecture-light.svg" alt="BorrowMe 대여 생명주기 · 동시성 제어 아키텍처" width="920"/></picture>
+```mermaid
+flowchart LR
+  Client["API 클라이언트<br/>JWT · 역할 권한 (BORROWER / OWNER)"] --> Controller["Spring Boot 3.1.5<br/>Reservation · Product API"]
+  Controller --> Service["ReservationService<br/>PESSIMISTIC_WRITE · 멱등 종료"]
+  Service -->|단일 트랜잭션| MySQL["MySQL · Flyway V2<br/>product · reservation · transition · notification"]
+  Service -.->|UNIQUE event_key| Audit["전이 이력 · 알림 중복 0건"]
+```
 
 ## 주요 설계 결정과 트레이드오프
 

@@ -78,8 +78,9 @@ jobs:
           readme = Path("README.md").read_text(encoding="utf-8")
           required_readme = [
               "PROVENANCE.md",
-              "docs/assets/architecture/architecture-light.svg",
-              "docs/assets/architecture/architecture-dark.svg",
+              "```mermaid",
+              "stateDiagram-v2",
+              "flowchart LR",
               "ReservationLifecycleIntegrationTest",
               "## 한계",
           ]
@@ -106,11 +107,7 @@ jobs:
           asset_dir = Path("docs/assets/architecture")
           drawio = asset_dir / "reservation-lifecycle.drawio"
           png = asset_dir / "reservation-lifecycle@2x.png"
-          story_svgs = [
-              asset_dir / "architecture-light.svg",
-              asset_dir / "architecture-dark.svg",
-          ]
-          absent = [str(path) for path in (drawio, png, *story_svgs) if not path.exists()]
+          absent = [str(path) for path in (drawio, png) if not path.exists()]
           if absent:
               print("Missing reservation lifecycle assets:")
               for path in absent:
@@ -119,11 +116,6 @@ jobs:
 
           import struct
           import xml.etree.ElementTree as ET
-
-          for svg_path in story_svgs:
-              svg_root = ET.parse(svg_path).getroot()
-              if not svg_root.tag.endswith("svg"):
-                  raise SystemExit(f"Not an SVG file: {svg_path}")
 
           root = ET.parse(drawio).getroot()
           cell_ids = {cell.attrib.get("id") for cell in root.iter("mxCell")}
